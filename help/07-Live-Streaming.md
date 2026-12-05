@@ -43,6 +43,16 @@ The Go Live button shows the visibility, e.g. **Go Live · YouTube · Unlisted**
 
 YouTube can keep a stream private for apps it hasn't approved yet; if it does, Sideout tells you.
 
+### How far behind viewers are (stream delay)
+
+YouTube viewers always watch a little behind the game, because YouTube stores some video on their device so short hiccups don't interrupt it. Each team has a **Stream delay** (My Teams ▸ the team ▸ **YouTube**):
+
+- **Normal** (the default): about 15–30 seconds behind. The most video is stored, so a stall of several seconds in the gym's connection, or in a viewer's (a parent on cellular in a car), doesn't show. Best where the internet is poor.
+- **Low**: about 5–10 seconds behind. Points show up sooner, but viewers see a spinner more often when a connection stalls. Good for a gym with solid internet.
+- **Ultra-low**: about 2–5 seconds behind. The most buffering, and YouTube limits some features (no 1080p, no captions).
+
+YouTube sets the delay when the stream is created, so a change applies to the next stream, not one that's already live. Facebook and Custom RTMP streams aren't affected by this setting.
+
 An optional **YouTube backup key** (YouTube Studio ▸ Create ▸ Go live ▸ Stream) is only used if creating the broadcast fails.
 
 ### Facebook
