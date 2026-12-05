@@ -29,6 +29,7 @@ You can use SideoutCam on its own, but the two together are the way it's meant t
 11. [Troubleshooting](11-Troubleshooting.md)
 12. [Keeping the Camera Phone Cool](12-Keeping-the-Phone-Cool.md): heat, charging, streaming and 30 vs. 60 fps
 13. [For Testers](13-For-Testers.md): installing test versions with TestFlight, and sending feedback
+14. [Live Score Page](14-Live-Score-Page.md): a web page where anyone can follow your team's score
 
 ## A typical game
 

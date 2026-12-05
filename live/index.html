@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Live score · SideoutCam</title>
+<meta name="description" content="Follow the game's score as it happens.">
+<meta property="og:title" content="Live score">
+<meta property="og:description" content="Follow the game's score as it happens, set by set.">
+<meta property="og:site_name" content="SideoutCam">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .status { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; margin: 4px 0 16px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s infinite; }
+  .status.idle .dot { display: none; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+  .board { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); margin: 8px 0 10px; }
+  .board .head, .board .row { display: grid; align-items: center; }
+  .board .head { background: #17336f; color: #fff; font-size: 13px; font-weight: 800; letter-spacing: .04em; padding: 6px 12px; }
+  .board .head span { text-align: center; opacity: .75; }
+  .board .head span:first-child { text-align: left; opacity: 1; }
+  .board .row { padding: 10px 12px; background: #1c1c1f; color: #fff; }
+  .board .row + .row { border-top: 1px solid rgba(255,255,255,.12); }
+  .board .name { font-weight: 800; font-size: 22px; line-height: 1.15; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .board .mascot { display: block; font-size: 13px; font-weight: 600; opacity: .8; }
+  .board .set { text-align: center; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .board .set.won { font-weight: 900; text-decoration: underline; text-underline-offset: 4px; }
+  .board .pts { text-align: center; font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; background: #ffc400; color: #000; border-radius: 8px; padding: 2px 0; }
+  .meta { color: var(--muted); font-size: 15px; margin: 4px 0; }
+  .stale { color: #c77700; font-weight: 600; }
+  .note { background: var(--card); border-radius: 12px; padding: 14px 16px; margin: 14px 0; }
+  .last h2 { margin-top: 26px; }
+  #connection { min-height: 1.4em; }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/">SideoutCam</a>
+  <nav><a href="/">Home</a><a href="/help/">Help</a></nav>
+</header>
+<main>
+  <h1 id="title">Live score</h1>
+  <div id="content"><p class="meta">Loading…</p></div>
+  <p id="connection" class="meta"></p>
+</main>
+<footer>Scores are kept by the team's camera phone with <a href="/">SideoutCam</a>. The page updates by itself.</footer>
+<script>
+(function () {
+  "use strict";
+  var DB = "https://sideoutcam-live-score-default-rtdb.firebaseio.com";
+  var STALE_MINUTES = 10;          // no update for this long: say so
+  var OVER_HOURS = 6;              // a "live" game this old was left open (the app closed)
+
+  // The team's link name: /live/?westview, /live/?t=westview, or /live/westview (via 404.html).
+  function slugFromURL() {
+    var q = location.search.replace(/^\?/, "");
+    var m = q.match(/(?:^|&)t=([^&]*)/);
+    var raw = m ? m[1] : q.split("&")[0];
+    if (!raw) { var p = location.pathname.match(/^\/live\/([^\/?#]+)/); raw = p ? p[1] : ""; }
+    try { raw = decodeURIComponent(raw); } catch (e) {}
+    raw = raw.toLowerCase();
+    return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(raw) && raw.length <= 30 ? raw : "";
+  }
+
+  var slug = slugFromURL();
+  var state;            // undefined until the first answer; null when there's no such page
+  var source = null, retryTimer = null, failures = 0;
+  var content = document.getElementById("content");
+  var connection = document.getElementById("connection");
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+  }
+
+  // Text that reads well on a team color (as the app's scoreboard does).
+  function textOn(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+    if (!m) return "#fff";
+    var n = parseInt(m[1], 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 0.62 ? "#000" : "#fff";
+  }
+
+  function niceDate(day) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day || "");
+    if (!m) return "";
+    var d = new Date(+m[1], +m[2] - 1, +m[3]);
+    return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+  }
+
+  function ago(ms) {
+    var s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+    if (s < 10) return "just now";
+    if (s < 60) return s + " s ago";
+    var m = Math.round(s / 60);
+    if (m < 60) return m + " min ago";
+    var h = Math.round(m / 60);
+    return h + (h === 1 ? " hour ago" : " hours ago");
+  }
+
+  function board(game) {
+    var sets = game.sets || [];
+    var showPts = !!game.current;
+    var cols = "minmax(0,1fr)" + " 44px".repeat(sets.length) + (showPts ? " 62px" : "");
+    var wrap = el("div", "board");
+    var head = el("div", "head");
+    head.style.gridTemplateColumns = cols;
+    head.appendChild(el("span", null, (game.format || "").toUpperCase()));
+    sets.forEach(function (_, i) { head.appendChild(el("span", null, String(i + 1))); });
+    if (showPts) head.appendChild(el("span", null, "PTS"));
+    wrap.appendChild(head);
+    [["home", 0], ["away", 1]].forEach(function (side) {
+      var key = side[0], i = side[1];
+      var row = el("div", "row");
+      row.style.gridTemplateColumns = cols;
+      var color = game[key + "Color"];
+      if (color) { row.style.background = color; row.style.color = textOn(color); }
+      var name = el("div", "name", game[key]);
+      if (game[key + "Mascot"]) name.appendChild(el("span", "mascot", game[key + "Mascot"]));
+      row.appendChild(name);
+      sets.forEach(function (s) {
+        row.appendChild(el("div", "set" + (s[i] > s[1 - i] ? " won" : ""), String(s[i])));
+      });
+      if (showPts) row.appendChild(el("div", "pts", String(game.current[i])));
+      wrap.appendChild(row);
+    });
+    return wrap;
+  }
+
+  function points(game) {
+    var n = 0;
+    (game.sets || []).forEach(function (s) { n += s[0] + s[1]; });
+    if (game.current) n += game.current[0] + game.current[1];
+    return n;
+  }
+
+  function setsWon(game) {
+    var h = 0, a = 0;
+    (game.sets || []).forEach(function (s) { if (s[0] > s[1]) h++; else if (s[1] > s[0]) a++; });
+    return [h, a];
+  }
+
+  function summaryLine(game) {
+    var w = setsWon(game);
+    if (game.scrimmage) return game.home + " " + w[0] + "–" + w[1] + " " + game.away + " (sets)";
+    return game.home + " " + w[0] + "–" + w[1] + " " + game.away;
+  }
+
+  function render() {
+    content.textContent = "";
+    if (!slug) {
+      document.getElementById("title").textContent = "Live score";
+      content.appendChild(el("p", "note", "This link is missing the team's name. Ask for the full link, e.g. sideoutcam.com/live/westview."));
+      return;
+    }
+    if (state === undefined) { content.appendChild(el("p", "meta", "Loading…")); return; }
+    if (state === null) {
+      document.getElementById("title").textContent = "Live score";
+      content.appendChild(el("p", "note", "There's no live score page called “" + slug + "”. Check the link with the team."));
+      return;
+    }
+    var team = state.team || slug;
+    document.getElementById("title").textContent = team;
+    document.title = team + " · Live score";
+    if (state.off) {
+      content.appendChild(el("p", "note", team + "'s live score page is turned off."));
+      return;
+    }
+    var live = state.live, updated = state.updated || 0;
+    var minutes = (Date.now() - updated) / 60000;
+    if (live && minutes < OVER_HOURS * 60) {
+      var status = el("div", "status", null);
+      status.appendChild(el("span", "dot"));
+      status.appendChild(el("span", null, (live.status === "Final" ? "" : "Live · ") + live.status));
+      if (live.status === "Final") status.className = "status idle";
+      content.appendChild(status);
+      content.appendChild(board(live));
+      if ((live.sets || []).length) content.appendChild(el("p", "meta", "Sets: " + summaryLine(live)));
+      var where = [live.tournament, niceDate(live.date)].filter(Boolean).join(" · ");
+      if (where) content.appendChild(el("p", "meta", where));
+      var upd = el("p", "meta" + (minutes > STALE_MINUTES ? " stale" : ""), null);
+      upd.id = "updated";
+      content.appendChild(upd);
+      tick();
+      return;
+    }
+    var idle = el("div", "status idle", null);
+    idle.appendChild(el("span", "dot"));
+    idle.appendChild(el("span", null, "No game right now"));
+    content.appendChild(idle);
+    var last = state.last || (live && points(live) > 0 ? live : null);
+    if (last) {
+      var box = el("div", "last");
+      box.appendChild(el("h2", null, "Last game"));
+      box.appendChild(el("p", "meta", [summaryLine(last), niceDate(last.date)].filter(Boolean).join(" · ")));
+      box.appendChild(board(last));
+      if (last.tournament) box.appendChild(el("p", "meta", last.tournament));
+      content.appendChild(box);
+    } else {
+      content.appendChild(el("p", "meta", "The score shows here as soon as the next game starts."));
+    }
+  }
+
+  function tick() {
+    var upd = document.getElementById("updated");
+    if (!upd || !state || !state.updated) return;
+    var minutes = (Date.now() - state.updated) / 60000;
+    upd.textContent = minutes > STALE_MINUTES
+      ? "No update for " + ago(state.updated).replace(" ago", "") + ". The camera phone may have lost its connection."
+      : "Updated " + ago(state.updated);
+    upd.className = "meta" + (minutes > STALE_MINUTES ? " stale" : "");
+  }
+  setInterval(tick, 1000);
+
+  // Firebase's event stream: "put" replaces what's at a path, "patch" sets each of its
+  // keys (which may themselves be paths) under it.
+  function apply(kind, path, data) {
+    if (kind === "patch") {
+      var base = (path || "/").replace(/\/$/, "");
+      for (var key in data) apply("put", base + "/" + key, data[key]);
+      return;
+    }
+    var parts = (path || "/").split("/").filter(Boolean);
+    if (!parts.length) { state = data; return; }
+    if (typeof state !== "object" || state === null) state = {};
+    var node = state;
+    for (var i = 0; i < parts.length - 1; i++) {
+      if (typeof node[parts[i]] !== "object" || node[parts[i]] === null) node[parts[i]] = {};
+      node = node[parts[i]];
+    }
+    var leaf = parts[parts.length - 1];
+    if (data === null) delete node[leaf]; else node[leaf] = data;
+  }
+
+  function connect() {
+    clearTimeout(retryTimer);
+    if (source || !slug || document.hidden) return;
+    connection.textContent = state === undefined ? "Connecting…" : "";
+    source = new EventSource(DB + "/teams/" + slug + ".json");
+    var handle = function (kind) {
+      return function (e) {
+        try { var msg = JSON.parse(e.data); apply(kind, msg.path, msg.data); } catch (err) { return; }
+        failures = 0;
+        connection.textContent = "";
+        render();
+      };
+    };
+    source.addEventListener("put", handle("put"));
+    source.addEventListener("patch", handle("patch"));
+    source.addEventListener("cancel", function () { disconnect(); connection.textContent = "This page can't be read right now."; });
+    source.onerror = function () {
+      if (source && source.readyState === EventSource.CONNECTING) {
+        connection.textContent = "Reconnecting…";
+        return;
+      }
+      // Closed: no connection, or the page is full (at most 100 people at once). Try again.
+      disconnect();
+      failures++;
+      connection.textContent = navigator.onLine === false
+        ? "You're offline. Trying again…"
+        : "Lots of people are following right now, or the connection dropped. Trying again…";
+      retryTimer = setTimeout(connect, Math.min(30000, 5000 * failures) + Math.random() * 5000);
+    };
+  }
+
+  function disconnect() {
+    if (source) { source.close(); source = null; }
+  }
+
+  // Only pages on screen hold one of the 100 places.
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { disconnect(); clearTimeout(retryTimer); } else { connect(); }
+  });
+
+  render();
+  connect();
+})();
+</script>
+</body>
+</html>
