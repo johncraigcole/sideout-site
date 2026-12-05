@@ -20,7 +20,7 @@ title: "Troubleshooting"
 
 ## The stream keeps showing "Weak signal" or reconnecting
 
-The camera phone's upload connection is too slow or unsteady. Run a speed test at the camera spot: for 720p you want a steady 5 Mbps upload or more. Try mounting the phone higher or nearer a window or door, make sure 5G is on, or use 720p instead of 1080p. Viewers keep the same link while Sideout reconnects.
+The camera phone's upload connection is too slow or unsteady. Run a speed test at the camera spot: for 720p you want a steady 5 Mbps upload or more. Try mounting the phone higher or nearer a window or door, make sure 5G is on, or use 720p instead of 1080p. Viewers keep the same link while Sideout reconnects. When video can't get through, the stream switches to the score by itself ([Live Streaming](07-Live-Streaming.md)), so viewers can still follow the game.
 
 ## No sound in my videos
 

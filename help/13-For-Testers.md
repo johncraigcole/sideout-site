@@ -45,6 +45,7 @@ Everything else works without signing in to anything: recording with the scorebo
 - **Games** on the camera phone afterwards: play a set, **Clip** a play you missed, **Share** a highlight.
 - A **player reel** for one player (**Player Reels**, under More).
 - If you stream: **Go Live**, pausing for a timeout, and the stream cards between sets.
+- If you stream from a gym with a poor connection: whether the stream switches to **Score only** and back to video, and how it looked to viewers (watch on another phone).
 
 ## Sending feedback
 
