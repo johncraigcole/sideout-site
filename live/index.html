@@ -32,6 +32,9 @@
   .note { background: var(--card); border-radius: 12px; padding: 14px 16px; margin: 14px 0; }
   .last h2 { margin-top: 26px; }
   #connection { min-height: 1.4em; }
+  #picker { margin: 0 0 12px; }
+  #picker select { font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: inherit; max-width: 100%; }
+  .golive { font: inherit; font-weight: 700; font-size: 15px; padding: 8px 14px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; margin: 6px 0 14px; }
 </style>
 </head>
 <body>
@@ -41,6 +44,7 @@
 </header>
 <main>
   <h1 id="title">Live score</h1>
+  <div id="picker"></div>
   <div id="content"><p class="meta">Loading…</p></div>
   <p id="connection" class="meta"></p>
 </main>
@@ -64,6 +68,12 @@
   }
 
   var slug = slugFromURL();
+  // The game picked from the list (its id), or null for the default: the live game, else the latest.
+  var chosen = (location.search.match(/(?:^|[?&])game=([a-z0-9-]+)/) || [])[1] || null;
+  var history = null;   // the team's earlier games, newest first (read once, not streamed)
+  var historyFor = "";  // the last game's id when it was read (read again when it changes)
+  var pickerKey = "";
+  var picker = document.getElementById("picker");
   var state;            // undefined until the first answer; null when there's no such page
   var source = null, retryTimer = null, failures = 0;
   var content = document.getElementById("content");
@@ -149,6 +159,89 @@
     return game.home + " " + w[0] + "–" + w[1] + " " + game.away;
   }
 
+  function shortDate(day) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day || "");
+    if (!m) return "";
+    return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
+  function resultWord(game) {
+    var w = setsWon(game);
+    return (game.status === "Final" ? "Final " : "Not finished ") + w[0] + "–" + w[1];
+  }
+
+  function liveNow() {
+    if (!state || state.off || !state.live) return null;
+    return (Date.now() - (state.updated || 0)) / 60000 < OVER_HOURS * 60 ? state.live : null;
+  }
+
+  // Earlier games: the history, plus the last game when it isn't in it (older records).
+  function earlierGames() {
+    var list = (history || []).slice();
+    var last = state && state.last;
+    if (last && !list.some(function (g) { return last.id && g.id === last.id; })) {
+      list.unshift(Object.assign({ id: last.id || "last" }, last));
+    }
+    var live = liveNow();
+    return list.filter(function (g) { return !(live && live.id && g.id === live.id); });
+  }
+
+  function loadHistory() {
+    var lastID = (state && state.last && state.last.id) || "";
+    if (history !== null && historyFor === lastID) return;
+    historyFor = lastID;
+    fetch(DB + "/history/" + slug + ".json").then(function (r) { return r.ok ? r.json() : null; }).then(function (json) {
+      var list = [];
+      for (var key in (json || {})) { var g = json[key]; if (g && typeof g === "object") { g.id = key; list.push(g); } }
+      list.sort(function (a, b) { return a.date === b.date ? (b.ended || 0) - (a.ended || 0) : (a.date < b.date ? 1 : -1); });
+      history = list;
+      render();
+    }).catch(function () { if (history === null) history = []; });
+  }
+
+  function choose(id) {
+    chosen = id || null;
+    var params = slug + (chosen ? "&game=" + chosen : "");
+    try { window.history.replaceState(null, "", location.pathname + "?" + params); } catch (e) {}
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  // The list of games; rebuilt only when its choices change, so it stays open during updates.
+  function renderPicker(live, games, shown) {
+    var options = [];
+    if (live) options.push(["", "Live now · " + live.home + " vs. " + live.away]);
+    games.forEach(function (g, i) {
+      options.push([live || i > 0 ? g.id : "", [shortDate(g.date), "vs. " + g.away, resultWord(g)].filter(Boolean).join(" · ")]);
+    });
+    var key = JSON.stringify([options, shown]);
+    if (key === pickerKey) return;
+    pickerKey = key;
+    picker.textContent = "";
+    if (options.length < 2) return;
+    var select = el("select");
+    select.setAttribute("aria-label", "Game");
+    options.forEach(function (o) {
+      var opt = el("option", null, o[1]);
+      opt.value = o[0];
+      if (o[0] === shown) opt.selected = true;
+      select.appendChild(opt);
+    });
+    select.addEventListener("change", function () { choose(select.value); });
+    picker.appendChild(select);
+  }
+
+  function showGame(game) {
+    var status = el("div", "status idle", null);
+    status.appendChild(el("span", "dot"));
+    status.appendChild(el("span", null, game.status === "Final" ? "Final" : "Not finished"));
+    content.appendChild(status);
+    content.appendChild(board(game));
+    content.appendChild(el("p", "meta", "Sets: " + summaryLine(game)));
+    var where = [game.tournament, niceDate(game.date)].filter(Boolean).join(" · ");
+    if (where) content.appendChild(el("p", "meta", where));
+  }
+
   function render() {
     content.textContent = "";
     if (!slug) {
@@ -166,7 +259,22 @@
     document.getElementById("title").textContent = team;
     document.title = team + " · Live score";
     if (state.off) {
+      renderPicker(null, [], "");
       content.appendChild(el("p", "note", team + "'s live score page is turned off."));
+      return;
+    }
+    loadHistory();
+    var current = liveNow(), games = earlierGames();
+    var picked = chosen && games.filter(function (g) { return g.id === chosen; })[0];
+    if (chosen && !picked && history !== null) chosen = null;   // not on the page (any more)
+    renderPicker(current, games, picked ? (current || games[0] !== picked ? picked.id : "") : "");
+    if (picked && (current || games[0] !== picked)) {
+      if (current) {
+        var back = el("button", "golive", "Live now: " + current.home + " vs. " + current.away + " · " + current.status);
+        back.addEventListener("click", function () { choose(null); });
+        content.appendChild(back);
+      }
+      showGame(picked);
       return;
     }
     var live = state.live, updated = state.updated || 0;
@@ -191,10 +299,10 @@
     idle.appendChild(el("span", "dot"));
     idle.appendChild(el("span", null, "No game right now"));
     content.appendChild(idle);
-    var last = state.last || (live && points(live) > 0 ? live : null);
+    var last = games[0] || (live && points(live) > 0 ? live : null);
     if (last) {
       var box = el("div", "last");
-      box.appendChild(el("h2", null, "Last game"));
+      box.appendChild(el("h2", null, games.length > 1 ? "Latest game" : "Last game"));
       box.appendChild(el("p", "meta", [summaryLine(last), niceDate(last.date)].filter(Boolean).join(" · ")));
       box.appendChild(board(last));
       if (last.tournament) box.appendChild(el("p", "meta", last.tournament));

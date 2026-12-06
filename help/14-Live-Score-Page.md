@@ -5,7 +5,7 @@ title: "Live Score Page"
 
 # Live Score Page
 
-Each of your teams can have its own web page where anyone can follow the game as it's scored, for example **sideoutcam.com/live/westview**. It shows every finished set and the current set's score, updated within a second or two of each point, plus what's happening ("Set 3", "Timeout · Eastside", "Between sets", "Final"). Between games it shows the last result.
+Each of your teams can have its own web page where anyone can follow the game as it's scored, for example **sideoutcam.com/live/westview**. It shows every finished set and the current set's score, updated within a second or two of each point, plus what's happening ("Set 3", "Timeout · Eastside", "Between sets", "Final"). Between games it shows the last result, and a list at the top lets people look back at earlier games.
 
 It's useful when:
 
@@ -32,11 +32,27 @@ From then on, SideoutCam updates the page during every game and scrimmage you fi
 
 People can type the short link, **sideoutcam.com/live/westview**. Shared links look like **sideoutcam.com/live/?westview**; both open the same page.
 
+## Earlier games
+
+Each game you film with the page on goes onto it when you close the camera screen. A list at the top of the page shows them, newest first, for example "Dec 5 · vs. Eastside · Final 3–1":
+
+- During a game, the page opens on the live game (**Live now**). Pick an earlier game to see its sets; a **Live now** button takes you back.
+- Between games, it opens on the latest game.
+- Picking a game changes the page's address, so you can share a link to that one result.
+
+Good to know:
+
+- The last **50 games** are kept; older ones drop off by themselves.
+- **Scrimmages** never go on the list (they show while they're played).
+- A game saved to finish later shows as **Not finished** until you resume and finish it.
+- Games played before the list existed aren't on it.
+- **To take a game off the page:** My Teams ▸ the team ▸ Live Score Page ▸ **Earlier games on the page**, swipe left on it ▸ **Remove**. It stays on your phone; it's only taken off the page.
+
 ## Good to know
 
 - **Who can see it:** anyone with the link, which is easy to guess from the team name. The page shows team names, colors, scores and the tournament, never players' names. Choose a less obvious link name (e.g. "westview-k7") if you'd like it harder to find.
 - **Viewers:** up to 100 people can have the page open at once. If it's full, the page says so and keeps trying until a place frees up. A page only counts while it's on someone's screen.
 - **If the camera phone loses its connection,** the page keeps the last score and says how long ago it was updated. It catches up as soon as the phone is back online.
 - **Turning it off** shows "turned off" on the page and stops the updates. Your link name stays yours, so you can turn it back on later.
-- **Changing the link name** frees the old one; the old link stops working.
+- **Changing the link name** frees the old one; the old link stops working. The earlier games move to the new name.
 - The link name belongs to this camera phone. If you move SideoutCam to a new phone, choose a new link name there.
