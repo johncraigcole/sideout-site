@@ -47,6 +47,7 @@ Good to know:
 - A game saved to finish later shows as **Not finished** until you resume and finish it.
 - Games played before the list existed aren't on it.
 - **To take a game off the page:** My Teams ▸ the team ▸ Live Score Page ▸ **Earlier games on the page**, swipe left on it ▸ **Remove**. It stays on your phone; it's only taken off the page.
+- **To clear the page:** same place, **Remove All Games from the Page**. It removes every earlier game and the last result; the link keeps working, and the games stay on your phone.
 
 ## Good to know
 
